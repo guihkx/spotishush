@@ -113,21 +113,25 @@ function receiveFromBg (response) {
 
 async function deezerInit () {
   LOG('Starting resilient Deezer ad monitoring...')
-  if (DIAGNOSTIC_LOGGING) watchDeezerTrackChanges()
-  const detector = globalThis.SpotishushDeezerDetector
-  if (!detector) {
-    LOG('Deezer detector failed to load; audio monitoring is unavailable.')
-    return
+  try {
+    if (DIAGNOSTIC_LOGGING) watchDeezerTrackChanges()
+    const detector = globalThis.SpotishushDeezerDetector
+    if (!detector) throw new Error('Deezer detector failed to load.')
+    detector.createDeezerAdDetector({
+      document,
+      MutationObserver: typeof MutationObserver === 'undefined' ? null : MutationObserver,
+      log: (event, details) => LOG(`Deezer detector: ${event}`, details),
+      onAdChange: (isAd, reason) => {
+        LOG(isAd ? `Ad detected (${reason}), muting tab...` : `Ad ended (${reason}), restoring tab audio...`)
+        sendDeezerAction(isAd ? 'mute' : 'unmute')
+      }
+    })
+  } catch (error) {
+    // A previous ad may have left the tab muted. If monitoring cannot start,
+    // restore the normal tab state rather than leaving it muted indefinitely.
+    LOG('Deezer detector failed to initialize; restoring tab audio.', error)
+    sendDeezerAction('unmute')
   }
-  detector.createDeezerAdDetector({
-    document,
-    MutationObserver: typeof MutationObserver === 'undefined' ? null : MutationObserver,
-    log: (event, details) => LOG(`Deezer detector: ${event}`, details),
-    onAdChange: (isAd, reason) => {
-      LOG(isAd ? `Ad detected (${reason}), muting tab...` : `Ad ended (${reason}), restoring tab audio...`)
-      sendDeezerAction(isAd ? 'mute' : 'unmute')
-    }
-  })
 }
 
 // Deezer exposes the currently playing track in the page title. Keep this

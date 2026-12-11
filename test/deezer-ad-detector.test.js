@@ -235,6 +235,36 @@ test('starts the detector when Firefox content global is separate from window', 
   assert.deepEqual(messages.map(message => message.action), ['unmute'])
 })
 
+test('restores tab audio if the Deezer detector is missing or fails during initialization', () => {
+  const failingDetectors = [
+    undefined,
+    { createDeezerAdDetector: () => { throw new Error('simulated initialization failure') } }
+  ]
+
+  for (const detector of failingDetectors) {
+    const { document } = makeDocument()
+    const messages = []
+    const context = vm.createContext({
+      window: { location: { hostname: 'www.deezer.com' } },
+      document,
+      chrome: {
+        runtime: {
+          getManifest: () => ({ name: 'SpotiShush', version: '2026.12.11' }),
+          sendMessage: (message, responseHandler) => {
+            messages.push(message)
+            responseHandler({ ok: true, dontLog: true })
+          }
+        }
+      }
+    })
+    if (detector) context.SpotishushDeezerDetector = detector
+
+    vm.runInContext(mainScript, context)
+
+    assert.deepEqual(messages.map(message => message.action), ['unmute'])
+  }
+})
+
 test('serializes Deezer tab actions when an ad starts before the initial unmute completes', () => {
   const { document } = makeDocument()
   const sent = []
