@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SpotiShush",
-  "version": "2025.6.2",
+  "version": "2026.12.11",
   "default_locale": "en",
   "description": "__MSG_ext_desc__",
   "icons": {
@@ -13,6 +13,11 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "{5067e500-5bc8-4537-9a9a-d52cb90e37b2}",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      },
       "strict_min_version": "121.0"
     }
   },
@@ -25,8 +30,16 @@
   "content_scripts": [
     {
       "matches": [
+        "https://www.deezer.com/*"
+      ],
+      "js": [
+        "deezer-ad-detector.js",
+        "spotishush.js"
+      ]
+    },
+    {
+      "matches": [
         "https://open.spotify.com/*",
-        "https://www.deezer.com/*",
         "https://app.idagio.com/*",
         "https://zvuk.com/*"
       ],
