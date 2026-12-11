@@ -72,3 +72,15 @@ yarn standard:fix
 ```
 
 After that, feel free to send a pull request. :)
+
+## Deezer detection and troubleshooting
+
+The Deezer detector watches the complete `#page_content` subtree for audio media, listens for media lifecycle events, and recognizes video elements explicitly labelled as advertisements. It tolerates short gaps when Deezer replaces media nodes and restores tab audio after 900 ms without an ad signal. If `MutationObserver` is unavailable, a low-frequency polling fallback is used. It does not depend on Deezer's undocumented `window.Events.ads` events, which were removed because the start event was late and end/error events stopped firing.
+
+The detector does not block or modify network requests, hide Deezer UI, or change DNS/filter rules. Pi-hole, AdGuard, uBlock Origin and browser shields can alter Deezer's DOM by blocking scripts. If a filter blocks the ad request before playable media appears, there is no ad audio to mute; if it allows audio but suppresses the media node or ad label, detection can still fail. The regular builds are silent. For troubleshooting, use the diagnostic build (`npm run build:diagnostic`) and inspect the Deezer tab's developer console for `[SpotiShush ...] [Deezer]` messages. Diagnostic logs include track titles to correlate playback changes; avoid sharing them without reviewing for listening-history details. Avoid broad domain allowlists; if the issue persists, compare with the blocker disabled for Deezer and report the browser, blocker and relevant console output.
+
+The original selector-based method waited forever for a nested div and watched only direct children. The structure differed across regions and when ad scripts were filtered, and the 2023 fallback event API was no longer dependable. The current detector instead recomputes player state after relevant DOM changes and media events, so node nesting and replacement no longer have to match one exact selector.
+
+## Local checks and builds
+
+Run the detector unit tests with `npm test`. `npm run build` makes silent, browser-specific release packages in `web-ext-artifacts/chromium` and `web-ext-artifacts/firefox`. `npm run build:diagnostic` makes separate `-diagnostic.zip` packages with console event logs and Deezer page-title changes; use these only when troubleshooting. No extra browser permissions are needed. For local Chromium testing, extract a package, open `chrome://extensions` or `edge://extensions`, enable Developer mode, select **Load unpacked**, and choose the extracted extension directory. For a temporary Firefox install, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select `manifest.json`; Firefox removes temporary add-ons when it closes. Permanent Firefox installs require a signed XPI.
