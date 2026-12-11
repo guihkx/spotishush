@@ -269,6 +269,81 @@ test('serializes Deezer tab actions when an ad starts before the initial unmute 
   assert.equal(typeof onAdChange, 'function')
 })
 
+test('uses Promise-based messaging and advances the Deezer queue in Firefox', async () => {
+  const { document } = makeDocument()
+  const sent = []
+  const resolvers = []
+  const context = vm.createContext({
+    browser: {
+      runtime: {
+        getManifest: () => ({ name: 'SpotiShush', version: '2026.12.11' }),
+        sendMessage: function (message) {
+          sent.push(message)
+          return new Promise(resolve => resolvers.push(resolve))
+        }
+      }
+    },
+    window: { location: { hostname: 'www.deezer.com' } },
+    document,
+    MutationObserver: makeObserver().MutationObserver,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval
+  })
+  context.SpotishushDeezerDetector = {
+    createDeezerAdDetector: options => {
+      options.onAdChange(false, 'initial-clean')
+      options.onAdChange(true, 'audio')
+    }
+  }
+
+  vm.runInContext(mainScript, context)
+  assert.deepEqual(sent.map(message => message.action), ['unmute'])
+  resolvers[0]({ ok: true, dontLog: true })
+  await Promise.resolve()
+  assert.deepEqual(sent.map(message => message.action), ['unmute', 'mute'])
+  resolvers[1]({ ok: true, dontLog: true })
+  await Promise.resolve()
+})
+
+test('continues the Firefox Deezer queue after a messaging rejection', async () => {
+  const { document } = makeDocument()
+  const sent = []
+  let rejectFirst
+  const context = vm.createContext({
+    browser: {
+      runtime: {
+        getManifest: () => ({ name: 'SpotiShush', version: '2026.12.11' }),
+        sendMessage: message => {
+          sent.push(message)
+          if (sent.length === 1) return new Promise((resolve, reject) => { rejectFirst = reject })
+          return Promise.resolve({ ok: true, dontLog: true })
+        }
+      }
+    },
+    window: { location: { hostname: 'www.deezer.com' } },
+    document,
+    MutationObserver: makeObserver().MutationObserver,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval
+  })
+  context.SpotishushDeezerDetector = {
+    createDeezerAdDetector: options => {
+      options.onAdChange(false, 'initial-clean')
+      options.onAdChange(true, 'audio')
+    }
+  }
+
+  vm.runInContext(mainScript, context)
+  rejectFirst(new Error('simulated runtime rejection'))
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.deepEqual(sent.map(message => message.action), ['unmute', 'mute'])
+})
+
 test('media events provide a fallback when a mutation is missed', () => {
   const { document, page } = makeDocument()
   const { MutationObserver } = makeObserver()

@@ -77,11 +77,27 @@ function sendNextDeezerAction () {
   const action = pendingDeezerAction
   pendingDeezerAction = undefined
   deezerActionInFlight = true
-  BROWSER.runtime.sendMessage({ action }, response => {
-    receiveFromBg(response)
+  const finish = (response, error) => {
+    if (error) {
+      LOG('Could not send Deezer tab action:', error)
+    } else if (response) {
+      receiveFromBg(response)
+    }
     deezerActionInFlight = false
     sendNextDeezerAction()
-  })
+  }
+
+  if (typeof browser !== 'undefined') {
+    BROWSER.runtime.sendMessage({ action }).then(response => {
+      finish(response)
+    }).catch(error => {
+      finish(undefined, error)
+    })
+  } else {
+    BROWSER.runtime.sendMessage({ action }, response => {
+      finish(response)
+    })
+  }
 }
 
 // Receive messages from `background.js`.
