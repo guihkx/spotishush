@@ -1,12 +1,17 @@
 'use strict'
 
 ;(function attachDeezerDetector (scope) {
-  const AD_TEXT = /\b(advertisement|advertising|werbung|anzeige|publicité|annonce|annuncio|anuncio|reklam|advertencia)\b/i
+  const AD_TEXT = /(?:^|[^\p{L}\p{M}\p{N}_])(?:advertisement|advertising|werbung|anzeige|publicité|annonce|annuncio|anuncio|reklam|advertencia)(?=$|[^\p{L}\p{M}\p{N}_])/iu
 
   function isVideoAd (element) {
     if (!element || element.tagName !== 'VIDEO') return false
     const label = `${element.getAttribute('title') || ''} ${element.getAttribute('aria-label') || ''}`
     return AD_TEXT.test(label)
+  }
+
+  function isIgnoredMedia (element, ignoredMedia) {
+    if (element.ended || element.error) ignoredMedia.add(element)
+    return ignoredMedia.has(element)
   }
 
   function getSignal (document, ignoredMedia = new WeakSet(), trackedMedia = new WeakSet()) {
@@ -17,7 +22,7 @@
     // than relying on one volatile wrapper selector.
     if (root) {
       for (const element of root.querySelectorAll('audio, video')) {
-        if (ignoredMedia.has(element)) continue
+        if (isIgnoredMedia(element, ignoredMedia)) continue
         if (element.tagName === 'AUDIO') {
           trackedMedia.add(element)
           return 'audio'
@@ -32,7 +37,7 @@
     // Some Deezer ad video slots live outside #page_content. Only accept a
     // video with an explicit ad label; ordinary video/media elsewhere is ignored.
     for (const element of document.querySelectorAll('video')) {
-      if (!ignoredMedia.has(element) && isVideoAd(element)) {
+      if (!isIgnoredMedia(element, ignoredMedia) && isVideoAd(element)) {
         trackedMedia.add(element)
         return 'video-ad-marker'
       }

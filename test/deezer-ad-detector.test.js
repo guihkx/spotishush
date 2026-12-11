@@ -2,7 +2,11 @@
 
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const vm = require('node:vm')
+const fs = require('node:fs')
 const { createDeezerAdDetector } = require('../src/deezer-ad-detector.js')
+const detectorScript = fs.readFileSync(require.resolve('../src/deezer-ad-detector.js'), 'utf8')
+const mainScript = fs.readFileSync(require.resolve('../src/spotishush.js'), 'utf8')
 
 class FakeElement {
   constructor (tagName, attrs = {}) {
@@ -136,6 +140,18 @@ test('detects a video ad by its semantic title even when it is nested deeply', (
   assert.deepEqual(changes, [[false, 'initial-clean'], [true, 'video-ad-marker']])
 })
 
+test('detects a French video ad label with an accented final letter', () => {
+  for (const title of ['Publicité', 'Publicité vidéo']) {
+    const { document, page } = makeDocument()
+    const { MutationObserver } = makeObserver()
+    const changes = []
+    page.append(new FakeElement('video', { title }))
+    createDeezerAdDetector({ document, MutationObserver, onAdChange: (...args) => changes.push(args) })
+
+    assert.deepEqual(changes, [[true, 'video-ad-marker']])
+  }
+})
+
 test('waits through replacement gaps before restoring sound', () => {
   const { document, page } = makeDocument()
   const { MutationObserver, observers } = makeObserver()
@@ -166,6 +182,57 @@ test('detects an ad already present at initialization and restores on stop', () 
   stop()
 
   assert.deepEqual(changes, [[true, 'audio'], [false, 'detector-stopped']])
+})
+
+test('ignores an audio node that ended before monitoring started', () => {
+  const { document, page } = makeDocument()
+  const { MutationObserver } = makeObserver()
+  const changes = []
+  const endedAd = page.append(new FakeElement('audio'))
+  endedAd.ended = true
+  createDeezerAdDetector({ document, MutationObserver, onAdChange: (...args) => changes.push(args) })
+
+  assert.deepEqual(changes, [[false, 'initial-clean']])
+})
+
+test('ignores an audio node that errored before monitoring started', () => {
+  const { document, page } = makeDocument()
+  const { MutationObserver } = makeObserver()
+  const changes = []
+  const failedAd = page.append(new FakeElement('audio'))
+  failedAd.error = { code: 4 }
+  createDeezerAdDetector({ document, MutationObserver, onAdChange: (...args) => changes.push(args) })
+
+  assert.deepEqual(changes, [[false, 'initial-clean']])
+})
+
+test('starts the detector when Firefox content global is separate from window', () => {
+  const { document } = makeDocument()
+  const window = { location: { hostname: 'www.deezer.com' } }
+  const messages = []
+  const context = vm.createContext({
+    window,
+    document,
+    MutationObserver: makeObserver().MutationObserver,
+    chrome: {
+      runtime: {
+        getManifest: () => ({ name: 'SpotiShush', version: '2026.12.11' }),
+        sendMessage: message => messages.push(message)
+      }
+    },
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval
+  })
+  vm.runInContext(detectorScript, context)
+
+  assert.ok(context.SpotishushDeezerDetector)
+  assert.equal(window.SpotishushDeezerDetector, undefined)
+
+  vm.runInContext(mainScript, context)
+
+  assert.deepEqual(messages.map(message => message.action), ['unmute'])
 })
 
 test('media events provide a fallback when a mutation is missed', () => {

@@ -77,7 +77,7 @@ function receiveFromBg (response) {
 async function deezerInit () {
   LOG('Starting resilient Deezer ad monitoring...')
   if (DIAGNOSTIC_LOGGING) watchDeezerTrackChanges()
-  const detector = window.SpotishushDeezerDetector
+  const detector = globalThis.SpotishushDeezerDetector
   if (!detector) {
     LOG('Deezer detector failed to load; audio monitoring is unavailable.')
     return
