@@ -6,6 +6,8 @@ const ADDON_NAME = BROWSER.runtime.getManifest().name
 const ADDON_VERSION = BROWSER.runtime.getManifest().version
 const DIAGNOSTIC_LOGGING = false
 const CURRENT_SITE = window.location.hostname
+let deezerActionInFlight = false
+let pendingDeezerAction
 // Supported services.
 const SITES = {
   'www.deezer.com': {
@@ -62,6 +64,26 @@ function sendToBg (message) {
   BROWSER.runtime.sendMessage(message, receiveFromBg)
 }
 
+// Keep Deezer state changes ordered. In particular, an initial unmute must
+// finish before a subsequent ad mute is sent, or the browser may apply them
+// out of order and leave the ad audible.
+function sendDeezerAction (action) {
+  pendingDeezerAction = action
+  sendNextDeezerAction()
+}
+
+function sendNextDeezerAction () {
+  if (deezerActionInFlight || pendingDeezerAction === undefined) return
+  const action = pendingDeezerAction
+  pendingDeezerAction = undefined
+  deezerActionInFlight = true
+  BROWSER.runtime.sendMessage({ action }, response => {
+    receiveFromBg(response)
+    deezerActionInFlight = false
+    sendNextDeezerAction()
+  })
+}
+
 // Receive messages from `background.js`.
 function receiveFromBg (response) {
   if (response.dontLog) {
@@ -88,7 +110,7 @@ async function deezerInit () {
     log: (event, details) => LOG(`Deezer detector: ${event}`, details),
     onAdChange: (isAd, reason) => {
       LOG(isAd ? `Ad detected (${reason}), muting tab...` : `Ad ended (${reason}), restoring tab audio...`)
-      sendToBg({ action: isAd ? 'mute' : 'unmute' })
+      sendDeezerAction(isAd ? 'mute' : 'unmute')
     }
   })
 }

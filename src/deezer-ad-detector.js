@@ -109,7 +109,8 @@
     function isRelevant (mutation) {
       const root = document.querySelector('#page_content')
       if (root && (mutation.target === root || root.contains(mutation.target))) return true
-      if (isVideoAd(mutation.target) || containsTrackedMedia(mutation.target)) return true
+      const documentContainer = mutation.target === document.documentElement || mutation.target === document.body
+      if (isVideoAd(mutation.target) || (!documentContainer && containsTrackedMedia(mutation.target))) return true
       const changedNodes = [...(mutation.addedNodes || []), ...(mutation.removedNodes || [])]
       return changedNodes.some(node => {
         return node === root ||
@@ -122,6 +123,7 @@
 
     function onMediaEvent (event) {
       const root = document.querySelector('#page_content')
+      if (!['ended', 'emptied', 'error'].includes(event.type)) ignoredMedia.delete(event.target)
       if (!((root && root.contains(event.target)) || isVideoAd(event.target) || trackedMedia.has(event.target))) return
       if (['ended', 'emptied', 'error'].includes(event.type)) ignoredMedia.add(event.target)
       else ignoredMedia.delete(event.target)

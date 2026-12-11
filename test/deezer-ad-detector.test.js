@@ -235,6 +235,40 @@ test('starts the detector when Firefox content global is separate from window', 
   assert.deepEqual(messages.map(message => message.action), ['unmute'])
 })
 
+test('serializes Deezer tab actions when an ad starts before the initial unmute completes', () => {
+  const { document } = makeDocument()
+  const sent = []
+  let onAdChange
+  const context = vm.createContext({
+    window: { location: { hostname: 'www.deezer.com' } },
+    document,
+    MutationObserver: makeObserver().MutationObserver,
+    chrome: {
+      runtime: {
+        getManifest: () => ({ name: 'SpotiShush', version: '2026.12.11' }),
+        sendMessage: (message, callback) => sent.push({ message, callback })
+      }
+    },
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval
+  })
+  context.SpotishushDeezerDetector = {
+    createDeezerAdDetector: options => {
+      onAdChange = options.onAdChange
+      onAdChange(false, 'initial-clean')
+      onAdChange(true, 'audio')
+    }
+  }
+
+  vm.runInContext(mainScript, context)
+  assert.deepEqual(sent.map(item => item.message.action), ['unmute'])
+  sent[0].callback({ ok: true, dontLog: true })
+  assert.deepEqual(sent.map(item => item.message.action), ['unmute', 'mute'])
+  assert.equal(typeof onAdChange, 'function')
+})
+
 test('media events provide a fallback when a mutation is missed', () => {
   const { document, page } = makeDocument()
   const { MutationObserver } = makeObserver()
@@ -287,6 +321,45 @@ test('does not mute ordinary video or unrelated audio outside the player', () =>
   createDeezerAdDetector({ document, MutationObserver, onAdChange: (...args) => changes.push(args) })
 
   assert.deepEqual(changes, [[false, 'initial-clean']])
+})
+
+test('detects an outside ad video reused after an earlier playback ended', () => {
+  const { document } = makeDocument()
+  const { MutationObserver, observers } = makeObserver()
+  const changes = []
+  const video = document.documentElement.append(new FakeElement('video'))
+  video.ended = true
+  createDeezerAdDetector({ document, MutationObserver, onAdChange: (...args) => changes.push(args) })
+
+  video.ended = false
+  document.listeners.loadstart({ type: 'loadstart', target: video })
+  video.attrs.title = 'Advertisement'
+  observers[0].callback([{ type: 'attributes', target: video }])
+
+  assert.deepEqual(changes, [[false, 'initial-clean'], [true, 'video-ad-marker']])
+})
+
+test('does not scan the player for unrelated document-root mutations', () => {
+  const { document, page } = makeDocument()
+  const { MutationObserver, observers } = makeObserver()
+  const ad = page.append(new FakeElement('audio'))
+  createDeezerAdDetector({ document, MutationObserver, onAdChange: () => {} })
+  let scans = 0
+  const querySelectorAll = page.querySelectorAll.bind(page)
+  page.querySelectorAll = selector => {
+    scans++
+    return querySelectorAll(selector)
+  }
+
+  observers[0].callback([{
+    type: 'childList',
+    target: document.documentElement,
+    addedNodes: [document.documentElement.append(new FakeElement('div'))],
+    removedNodes: []
+  }])
+
+  assert.equal(scans, 0)
+  assert.ok(ad)
 })
 
 test('restores sound after an ad media element ends without being removed', () => {
