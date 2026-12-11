@@ -574,3 +574,43 @@ test('integrates Deezer polling fallback when MutationObserver is unavailable', 
   poll()
   assert.deepEqual(messages.map(message => message.action), ['unmute', 'mute'])
 })
+
+test('diagnostic track logging does not block the Deezer polling fallback', () => {
+  const { document, page } = makeDocument()
+  const titleElement = new FakeElement('title')
+  document.title = 'Current track'
+  document.querySelector = selector => selector === 'title'
+    ? titleElement
+    : selector === '#page_content' ? page : null
+  const messages = []
+  let poll
+  const diagnosticScript = mainScript.replace(
+    'const DIAGNOSTIC_LOGGING = false',
+    'const DIAGNOSTIC_LOGGING = true'
+  )
+  const context = vm.createContext({
+    window: { location: { hostname: 'www.deezer.com' } },
+    document,
+    console: { log: () => {} },
+    chrome: {
+      runtime: {
+        getManifest: () => ({ name: 'SpotiShush', version: '2026.12.11' }),
+        sendMessage: (message, responseHandler) => {
+          messages.push(message)
+          responseHandler({ ok: true, dontLog: true })
+        }
+      }
+    },
+    setTimeout,
+    clearTimeout,
+    setInterval: callback => { poll = callback; return 1 },
+    clearInterval
+  })
+  vm.runInContext(detectorScript, context)
+  vm.runInContext(diagnosticScript, context)
+
+  assert.equal(typeof poll, 'function')
+  page.append(new FakeElement('audio'))
+  poll()
+  assert.deepEqual(messages.map(message => message.action), ['unmute', 'mute'])
+})

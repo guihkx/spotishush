@@ -141,6 +141,10 @@ function watchDeezerTrackChanges () {
   LOG(`Track monitor started: ${currentTitle}`)
   const titleElement = document.querySelector('title')
   if (!titleElement) return
+  if (typeof MutationObserver === 'undefined') {
+    LOG('Track monitor unavailable: MutationObserver is missing.')
+    return
+  }
   const observer = new MutationObserver(() => {
     const nextTitle = document.title
     if (nextTitle && nextTitle !== currentTitle) {
