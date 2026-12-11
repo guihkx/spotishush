@@ -514,3 +514,33 @@ test('uses polling as a backup when MutationObserver is unavailable', () => {
 
   assert.deepEqual(changes, [[false, 'initial-clean'], [true, 'audio']])
 })
+
+test('integrates Deezer polling fallback when MutationObserver is unavailable', () => {
+  const { document, page } = makeDocument()
+  const messages = []
+  let poll
+  const context = vm.createContext({
+    window: { location: { hostname: 'www.deezer.com' } },
+    document,
+    chrome: {
+      runtime: {
+        getManifest: () => ({ name: 'SpotiShush', version: '2026.12.11' }),
+        sendMessage: (message, responseHandler) => {
+          messages.push(message)
+          responseHandler({ ok: true, dontLog: true })
+        }
+      }
+    },
+    setTimeout,
+    clearTimeout,
+    setInterval: callback => { poll = callback; return 1 },
+    clearInterval
+  })
+  vm.runInContext(detectorScript, context)
+  vm.runInContext(mainScript, context)
+
+  assert.equal(typeof poll, 'function')
+  page.append(new FakeElement('audio'))
+  poll()
+  assert.deepEqual(messages.map(message => message.action), ['unmute', 'mute'])
+})

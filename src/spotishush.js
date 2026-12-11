@@ -121,7 +121,7 @@ async function deezerInit () {
   }
   detector.createDeezerAdDetector({
     document,
-    MutationObserver,
+    MutationObserver: typeof MutationObserver === 'undefined' ? null : MutationObserver,
     log: (event, details) => LOG(`Deezer detector: ${event}`, details),
     onAdChange: (isAd, reason) => {
       LOG(isAd ? `Ad detected (${reason}), muting tab...` : `Ad ended (${reason}), restoring tab audio...`)
