@@ -18,7 +18,10 @@
     if (root) {
       for (const element of root.querySelectorAll('audio, video')) {
         if (ignoredMedia.has(element)) continue
-        if (element.tagName === 'AUDIO') return 'audio'
+        if (element.tagName === 'AUDIO') {
+          trackedMedia.add(element)
+          return 'audio'
+        }
         if (isVideoAd(element)) {
           trackedMedia.add(element)
           return 'video-ad-marker'
@@ -95,7 +98,7 @@
     function containsTrackedMedia (node) {
       if (trackedMedia.has(node)) return true
       return typeof node.querySelectorAll === 'function' &&
-        Array.from(node.querySelectorAll('video')).some(media => trackedMedia.has(media))
+        Array.from(node.querySelectorAll('audio, video')).some(media => trackedMedia.has(media))
     }
 
     function isRelevant (mutation) {

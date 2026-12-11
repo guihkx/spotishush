@@ -40,8 +40,12 @@ for (const { target, configure } of builds) {
     if (diagnostic) {
       const contentScriptPath = path.join(buildSource, 'spotishush.js')
       const contentScript = await fs.readFile(contentScriptPath, 'utf8')
+      const releaseFlag = 'const DIAGNOSTIC_LOGGING = false'
+      if (!contentScript.includes(releaseFlag)) {
+        throw new Error('Could not enable diagnostics: build flag was not found.')
+      }
       await fs.writeFile(contentScriptPath, contentScript.replace(
-        'const DIAGNOSTIC_LOGGING = false',
+        releaseFlag,
         'const DIAGNOSTIC_LOGGING = true'
       ))
     }

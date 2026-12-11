@@ -56,6 +56,12 @@ function makeDocument () {
     page = document.documentElement.append(replacement)
     return previous
   }
+  document.removePage = () => {
+    const previous = page
+    document.documentElement.children = document.documentElement.children.filter(child => child !== page)
+    page = null
+    return previous
+  }
   document.listeners = {}
   document.addEventListener = (name, callback) => { document.listeners[name] = callback }
   document.removeEventListener = name => { delete document.listeners[name] }
@@ -96,6 +102,27 @@ test('reattaches detection when Deezer replaces the whole player container', () 
   observers[0].callback([{ type: 'childList', target: document.documentElement, addedNodes: [replacement] }])
 
   assert.deepEqual(changes, [[false, 'initial-clean'], [true, 'audio']])
+})
+
+test('restores sound when Deezer removes the whole player without replacing it', () => {
+  const { document, page } = makeDocument()
+  const { MutationObserver, observers } = makeObserver()
+  const timers = []
+  const changes = []
+  createDeezerAdDetector({
+    document,
+    MutationObserver,
+    onAdChange: (...args) => changes.push(args),
+    setTimeout: fn => { timers.push(fn); return timers.length },
+    clearTimeout: () => {}
+  })
+  const ad = page.append(new FakeElement('audio'))
+  observers[0].callback([{ type: 'childList', target: page, addedNodes: [ad] }])
+  document.removePage()
+  observers[0].callback([{ type: 'childList', target: document.documentElement, removedNodes: [page] }])
+  timers.at(-1)()
+
+  assert.deepEqual(changes, [[false, 'initial-clean'], [true, 'audio'], [false, 'ended']])
 })
 
 test('detects a video ad by its semantic title even when it is nested deeply', () => {
