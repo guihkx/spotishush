@@ -1,6 +1,6 @@
 {
   "name": "spotishush",
-  "version": "2025.6.2",
+  "version": "2026.12.11",
   "license": "MIT",
   "author": "guihkx",
   "devDependencies": {
@@ -8,7 +8,9 @@
     "web-ext": "10.9.0"
   },
   "scripts": {
-    "build": "web-ext build",
+    "build": "node scripts/build.mjs",
+    "build:diagnostic": "node scripts/build.mjs --diagnostic",
+    "test": "node --test test/*.test.js",
     "standard:check": "standard --verbose ./src/**/*.js",
     "standard:fix": "standard --fix --verbose ./src/**/*.js",
     "start:chromium": "web-ext run --target chromium",
