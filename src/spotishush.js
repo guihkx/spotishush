@@ -4,6 +4,7 @@
 const BROWSER = typeof browser === 'undefined' ? chrome : browser
 const ADDON_NAME = BROWSER.runtime.getManifest().name
 const ADDON_VERSION = BROWSER.runtime.getManifest().version
+const DIAGNOSTIC_LOGGING = false
 const CURRENT_SITE = window.location.hostname
 // Supported services.
 const SITES = {
@@ -30,22 +31,27 @@ const SITES = {
 }
 
 // Wrapper for console.log(), with pretty colors. :D
-const LOG = console.log.bind(
-  console,
-  `%c[${ADDON_NAME} v${ADDON_VERSION}]%c %c[${SITES[CURRENT_SITE].name}]`,
-  'background: #000; color: #1db954; font-weight: bold',
-  'background: none',
-  SITES[CURRENT_SITE].log_css
-)
+const LOG = DIAGNOSTIC_LOGGING
+  ? console.log.bind(
+    console,
+    `%c[${ADDON_NAME} v${ADDON_VERSION}]%c %c[${SITES[CURRENT_SITE].name}]`,
+    'background: #000; color: #1db954; font-weight: bold',
+    'background: none',
+    SITES[CURRENT_SITE].log_css
+  )
+  : () => {}
 
 ;(() => {
   LOG('Initialized.')
 
-  // The current tab might be muted, try to unmute it first.
-  sendToBg({
-    action: 'unmute',
-    dontLog: true
-  })
+  // Deezer reconciles the tab state after its initial media scan. Sending an
+  // unmute here could race an ad detected during that scan.
+  if (CURRENT_SITE !== 'www.deezer.com') {
+    sendToBg({
+      action: 'unmute',
+      dontLog: true
+    })
+  }
 
   // Call the specific init function for this site.
   SITES[CURRENT_SITE].init()
@@ -69,12 +75,39 @@ function receiveFromBg (response) {
 }
 
 async function deezerInit () {
-  LOG('Waiting for ad control element to load...')
-  // This <div> (with no attributes) is inside the first <div> (also with no attributes) in #page_content.
-  // The selector is purposely specific because this <div> is lazy-loaded, which can give us wrong matches.
-  const adControlElement = await lazySelector('#page_content > div:not([class], [id], [style]):nth-child(1) > div:not([class], [id], [style])')
-  deezerSetupAdsObserver(adControlElement)
-  LOG('Monitoring ads now!')
+  LOG('Starting resilient Deezer ad monitoring...')
+  if (DIAGNOSTIC_LOGGING) watchDeezerTrackChanges()
+  const detector = window.SpotishushDeezerDetector
+  if (!detector) {
+    LOG('Deezer detector failed to load; audio monitoring is unavailable.')
+    return
+  }
+  detector.createDeezerAdDetector({
+    document,
+    MutationObserver,
+    log: (event, details) => LOG(`Deezer detector: ${event}`, details),
+    onAdChange: (isAd, reason) => {
+      LOG(isAd ? `Ad detected (${reason}), muting tab...` : `Ad ended (${reason}), restoring tab audio...`)
+      sendToBg({ action: isAd ? 'mute' : 'unmute' })
+    }
+  })
+}
+
+// Deezer exposes the currently playing track in the page title. Keep this
+// diagnostic signal alongside ad events so logs show track/ad transitions.
+function watchDeezerTrackChanges () {
+  let currentTitle = document.title
+  LOG(`Track monitor started: ${currentTitle}`)
+  const titleElement = document.querySelector('title')
+  if (!titleElement) return
+  const observer = new MutationObserver(() => {
+    const nextTitle = document.title
+    if (nextTitle && nextTitle !== currentTitle) {
+      currentTitle = nextTitle
+      LOG(`Track/page title changed: ${currentTitle}`)
+    }
+  })
+  observer.observe(titleElement, { childList: true, characterData: true, subtree: true })
 }
 
 async function spotifyInit () {
@@ -112,34 +145,6 @@ function lazySelector (selector) {
       }
     }, 500)
   })
-}
-
-// Deezer's ad detection method:
-// Observe children mutations in the first <div> element with no attributes in #page_content.
-// If it's an ad, the first child element of that <div> will be an <audio>.
-function deezerSetupAdsObserver (adControlElement) {
-  const mo = new MutationObserver(mutations => {
-    for (const mutation of mutations) {
-      for (const addedNode of mutation.addedNodes) {
-        if (addedNode instanceof HTMLAudioElement) {
-          LOG('Ad detected in our song queue, muting tab...')
-          sendToBg({ action: 'mute' })
-          return
-        }
-      }
-      for (const removedNode of mutation.removedNodes) {
-        if (removedNode instanceof HTMLAudioElement) {
-          LOG('Not an ad in our song queue, unmuting tab...')
-          sendToBg({ action: 'unmute' })
-          return
-        }
-      }
-    }
-  })
-  mo.observe(adControlElement, {
-    childList: true
-  })
-  return mo
 }
 
 // Spotify's ad detection method:
