@@ -23,7 +23,6 @@ const builds = [
     target: 'firefox',
     configure (manifest) {
       delete manifest.background.service_worker
-      manifest.browser_specific_settings.gecko.strict_min_version = '142.0'
     }
   }
 ]
