@@ -7,7 +7,7 @@ const ADDON_VERSION = BROWSER.runtime.getManifest().version
 const DIAGNOSTIC_LOGGING = false
 const CURRENT_SITE = window.location.hostname
 let deezerActionInFlight = false
-let pendingDeezerAction
+const deezerActionQueue = []
 // Supported services.
 const SITES = {
   'www.deezer.com': {
@@ -68,14 +68,13 @@ function sendToBg (message) {
 // finish before a subsequent ad mute is sent, or the browser may apply them
 // out of order and leave the ad audible.
 function sendDeezerAction (action) {
-  pendingDeezerAction = action
+  deezerActionQueue.push(action)
   sendNextDeezerAction()
 }
 
 function sendNextDeezerAction () {
-  if (deezerActionInFlight || pendingDeezerAction === undefined) return
-  const action = pendingDeezerAction
-  pendingDeezerAction = undefined
+  if (deezerActionInFlight || deezerActionQueue.length === 0) return
+  const action = deezerActionQueue.shift()
   deezerActionInFlight = true
   const finish = (response, error) => {
     if (error) {

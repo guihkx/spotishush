@@ -259,6 +259,7 @@ test('serializes Deezer tab actions when an ad starts before the initial unmute 
       onAdChange = options.onAdChange
       onAdChange(false, 'initial-clean')
       onAdChange(true, 'audio')
+      onAdChange(false, 'ended')
     }
   }
 
@@ -266,6 +267,8 @@ test('serializes Deezer tab actions when an ad starts before the initial unmute 
   assert.deepEqual(sent.map(item => item.message.action), ['unmute'])
   sent[0].callback({ ok: true, dontLog: true })
   assert.deepEqual(sent.map(item => item.message.action), ['unmute', 'mute'])
+  sent[1].callback({ ok: true, dontLog: true })
+  assert.deepEqual(sent.map(item => item.message.action), ['unmute', 'mute', 'unmute'])
   assert.equal(typeof onAdChange, 'function')
 })
 
@@ -295,6 +298,7 @@ test('uses Promise-based messaging and advances the Deezer queue in Firefox', as
     createDeezerAdDetector: options => {
       options.onAdChange(false, 'initial-clean')
       options.onAdChange(true, 'audio')
+      options.onAdChange(false, 'ended')
     }
   }
 
@@ -304,6 +308,9 @@ test('uses Promise-based messaging and advances the Deezer queue in Firefox', as
   await Promise.resolve()
   assert.deepEqual(sent.map(message => message.action), ['unmute', 'mute'])
   resolvers[1]({ ok: true, dontLog: true })
+  await Promise.resolve()
+  assert.deepEqual(sent.map(message => message.action), ['unmute', 'mute', 'unmute'])
+  resolvers[2]({ ok: true, dontLog: true })
   await Promise.resolve()
 })
 
@@ -334,14 +341,14 @@ test('continues the Firefox Deezer queue after a messaging rejection', async () 
     createDeezerAdDetector: options => {
       options.onAdChange(false, 'initial-clean')
       options.onAdChange(true, 'audio')
+      options.onAdChange(false, 'ended')
     }
   }
 
   vm.runInContext(mainScript, context)
   rejectFirst(new Error('simulated runtime rejection'))
-  await Promise.resolve()
-  await Promise.resolve()
-  assert.deepEqual(sent.map(message => message.action), ['unmute', 'mute'])
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+  assert.deepEqual(sent.map(message => message.action), ['unmute', 'mute', 'unmute'])
 })
 
 test('media events provide a fallback when a mutation is missed', () => {
